@@ -117,8 +117,10 @@ export class TelegramParser extends Parser {
                 timestampEdit,
                 textContent,
                 attachments: attachment === undefined ? [] : [attachment],
-                // NOTE: as of now, Telegram doesn't export reactions :(
-                // reactions: [],
+                // The recent list can be partial. Use the total provided for each emoji.
+                reactions: message.reactions
+                    ?.filter((reaction) => reaction.type === "emoji" && reaction.emoji)
+                    .map((reaction) => [{ text: reaction.emoji! }, reaction.count]),
             };
 
             // before emitting, check if it's out of order
