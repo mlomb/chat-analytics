@@ -28,6 +28,7 @@ interface TelegramMessage {
     mime_type?: string;
     photo?: string;
     poll?: { question: string };
+    reactions?: { type: string; emoji?: string; count: number }[];
     reply_to_message_id?: number;
     text: string | TextArray[];
     type: "message" | "service" | unknown;
