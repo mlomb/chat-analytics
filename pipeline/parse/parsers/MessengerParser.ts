@@ -2,6 +2,37 @@ import { AttachmentType } from "@pipeline/Attachments";
 import { FileInput } from "@pipeline/parse/File";
 import { Parser } from "@pipeline/parse/Parser";
 
+// Some Messenger exports represent each byte of a UTF-8 sequence as a \u00xx escape.
+// Only repair complete, valid UTF-8 sequences; ordinary JSON escapes and already
+// decoded Unicode must not be reinterpreted as bytes.
+const decodeMessengerJson = (text: string): string => {
+    const continuation = /\\u00[89aAbB][\da-fA-F]/.source;
+    const escapedBytes = new RegExp(
+        [
+            /\\\\/.source,
+            /\\u00[cCdD][\da-fA-F]/.source + continuation,
+            /\\u00[eE][\da-fA-F]/.source + "(?:" + continuation + "){2}",
+            /\\u00[fF][0-4]/.source + "(?:" + continuation + "){3}",
+        ].join("|"),
+        "g"
+    );
+    const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+    return text.replace(escapedBytes, (match) => {
+        // Skip escaped backslashes, so literal "\u00xx" text stays literal.
+        if (match === "\\\\") return match;
+        const bytes = new Uint8Array(
+            Array.from(match.matchAll(/\\u00([\da-fA-F]{2})/g), (part) => parseInt(part[1], 16))
+        );
+        try {
+            return decoder.decode(bytes);
+        } catch {
+            // Preserve invalid sequences rather than introducing U+FFFD.
+            return match;
+        }
+    });
+};
+
 export class MessengerParser extends Parser {
     private messageIndex = 0;
 
@@ -17,7 +48,7 @@ export class MessengerParser extends Parser {
 
         // fortunately, there are only 10k messages per file,
         // so we can just parse the whole file at once :)
-        const fileContent = JSON.parse(textContent) as MessengerExportFile;
+        const fileContent = JSON.parse(decodeMessengerJson(textContent)) as MessengerExportFile;
 
         this.emit("guild", {
             id: 0,
